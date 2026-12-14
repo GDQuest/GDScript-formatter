@@ -2210,7 +2210,45 @@ fn process_binary_operator(context: &mut FormatterContext, node: tree_sitter::No
     }
     let is_in_single_indent_container = expression_is_in_single_indent_container(node);
     if has_line_continuation || (!is_and_or && !is_in_single_indent_container) {
+        let left_call_group = context.render_elements.len();
         process_children_with_spacing(context, node);
+
+        // The operator cannot wrap on its own here. Let the left call's
+        // arguments account for the suffix rendered after the closing paren.
+        if !has_line_continuation
+            && node.child(0).is_some_and(|child| {
+                GDScriptNodeKind::get_kind_from_ast_node(child) == GDScriptNodeKind::Call
+            })
+            && let Some(RenderElement::Group { children, .. }) =
+                context.render_elements.get(left_call_group)
+        {
+            let call_start = children.start;
+            let call_end = children.end;
+            let suffix_end = context.render_elements.len();
+            for element in &context.render_elements[call_end..suffix_end] {
+                let text = match element {
+                    RenderElement::Text { range } | RenderElement::UnformattedSource { range } => {
+                        &context.input.source[range.start_byte..range.end_byte]
+                    }
+                    RenderElement::TextStatic(text) => text,
+                    RenderElement::TextProducedByFormatter(text) => text.as_str(),
+                    RenderElement::Space | RenderElement::Group { .. } => continue,
+                    _ => return,
+                };
+                if text.contains('\n') {
+                    return;
+                }
+            }
+            for index in call_start..call_end {
+                if let RenderElement::Group { children, .. } = &mut context.render_elements[index]
+                    && children.end == call_end
+                {
+                    children.end = suffix_end;
+                    finish_group(context.render_elements, left_call_group);
+                    break;
+                }
+            }
+        }
         return;
     }
 
