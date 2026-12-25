@@ -1903,24 +1903,6 @@ fn process_container(context: &mut FormatterContext, node: tree_sitter::Node) {
         index += 1;
     }
 
-    /// Returns true if the node or any of its children contains a lambda. Lambda
-    /// bodies force every enclosing delimiter to use a multiline layout.
-    fn contains_lambda_node(node: tree_sitter::Node) -> bool {
-        if GDScriptNodeKind::get_kind_from_ast_node(node) == GDScriptNodeKind::Lambda {
-            return true;
-        }
-        let mut child_index = 0;
-        while child_index < node.child_count() {
-            if let Some(child) = node.child(child_index)
-                && contains_lambda_node(child)
-            {
-                return true;
-            }
-            child_index += 1;
-        }
-        false
-    }
-
     // A container's children are: [open_delimiter, elements_and_commas...,
     // close_delimiter]. The minimal single-element form is 3 children
     // ([open, element, close]); child_count >= 4 means there is either a
@@ -2095,6 +2077,22 @@ fn process_expression_content(context: &mut FormatterContext, node: tree_sitter:
         process_node(context, open);
     }
 
+    // A boolean chain with a lambda always wraps. Keep the parentheses broken
+    // so formatting is stable with what `process_binary_operator` generates.
+    if node.child(1).is_some_and(|inner| {
+        GDScriptNodeKind::get_kind_from_ast_node(inner) == GDScriptNodeKind::BinaryOperator
+            && matches!(
+                binary_operator_token(inner)
+                    .map(|operator| &context.input.source
+                        [operator.start_byte()..operator.end_byte()]),
+                Some("and" | "or")
+            )
+            && contains_lambda_node(inner)
+    }) {
+        context
+            .render_elements
+            .push(RenderElement::ForceBreakingParent);
+    }
     context.render_elements.push(RenderElement::SoftLine);
     let indent_index = begin_indent(context.render_elements, 1);
 
@@ -2171,6 +2169,24 @@ fn binary_operator_token(node: tree_sitter::Node) -> Option<tree_sitter::Node> {
         child_index += 1;
     }
     None
+}
+
+/// Returns true if the node or any of its children contains a lambda. Lambda
+/// bodies force every enclosing delimiter to use a multiline layout.
+fn contains_lambda_node(node: tree_sitter::Node) -> bool {
+    if GDScriptNodeKind::get_kind_from_ast_node(node) == GDScriptNodeKind::Lambda {
+        return true;
+    }
+    let mut child_index = 0;
+    while child_index < node.child_count() {
+        if let Some(child) = node.child(child_index)
+            && contains_lambda_node(child)
+        {
+            return true;
+        }
+        child_index += 1;
+    }
+    false
 }
 
 /// Formats BinaryOperator nodes. Homogeneous operator chains use balanced
@@ -2335,6 +2351,16 @@ fn process_binary_operator(context: &mut FormatterContext, node: tree_sitter::No
     } else {
         None
     };
+    // A lambda body always breaks the balanced group below, but the outer group
+    // only sees force breaks from its direct children. Without this, the
+    // chain wraps without the parentheses GDScript needs to continue the
+    // expression on the next line.
+    if needs_parentheses_when_broken && segments.iter().any(|s| contains_lambda_node(s.expression))
+    {
+        context
+            .render_elements
+            .push(RenderElement::ForceBreakingParent);
+    }
     let indent_index = if needs_parentheses_when_broken {
         Some(begin_indent(context.render_elements, 1))
     } else {
