@@ -107,7 +107,7 @@ You can run the formatter automatically before each commit with a version contro
 ```yaml
 repos:
   - repo: https://github.com/GDQuest/GDScript-formatter
-    rev: 0.21.0  # use the tag of the version you want to use
+    rev: 0.28.0  # use the tag of the version you want to use
     hooks:
       - id: gdscript-formatter
       - id: gdscript-linter
