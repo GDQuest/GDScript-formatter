@@ -133,10 +133,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             return Ok(());
         } else {
-            let input_gdscript_files = find_gdscript_files(
-                &parsed_cli_args.input_file_paths,
-                &parsed_cli_args.excluded_paths,
-            )?;
+            let input_paths = if parsed_cli_args.input_file_paths.is_empty() {
+                vec![
+                    env::current_dir()
+                        .map_err(|error| format!("Failed to get current directory: {}", error))?,
+                ]
+            } else {
+                parsed_cli_args.input_file_paths
+            };
+            let input_gdscript_files =
+                find_gdscript_files(&input_paths, &parsed_cli_args.excluded_paths)?;
             return run_linter(
                 &input_gdscript_files,
                 linter_config,

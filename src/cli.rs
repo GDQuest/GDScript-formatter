@@ -47,7 +47,8 @@ Lint GDScript files for style and convention issues.
 Usage: gdscript-formatter lint [OPTIONS] [FILES]...
 
 Arguments:
-  <FILES>...                 GDScript files or directories to lint
+  <FILES>...                 GDScript files or directories to lint. If empty, uses
+                             the current directory. Reads from stdin when piped.
 
 Options:
   -x, --exclude <PATH>         Exclude a file or directory (may be repeated)
