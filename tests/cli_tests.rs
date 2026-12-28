@@ -18,14 +18,7 @@ fn test_directory() -> std::path::PathBuf {
 }
 
 fn formatter_command(directory: &std::path::Path, args: &[&str]) -> Command {
-    let binary = std::env::current_exe()
-        .expect("test executable path should be available")
-        .parent()
-        .expect("test executable should have a parent")
-        .parent()
-        .expect("test executable should be in target/debug/deps")
-        .join("gdscript-formatter");
-    let mut command = Command::new(binary);
+    let mut command = Command::new(env!("CARGO_BIN_EXE_gdscript-formatter"));
     command.current_dir(directory).args(args);
     command
 }
